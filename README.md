@@ -40,6 +40,6 @@ npx vercel dev   # serves public/ and api/ on localhost:3000
 
 - Set `FRED_API_KEY` (free: https://fred.stlouisfed.org/docs/api/api_key.html) in Vercel > Settings > Environment Variables. The app then uses the FRED API, with the public CSV endpoint only as a fallback. Without a key it depends on the CSV endpoint alone. That endpoint returned nothing for some readings on 2026-12-18 and 2026-12-21.
 - A pillar with data for less than half of its signals gets no score. If less than 85% of the weights have data, the page shows "Incomplete data" in place of the regime. A gate without data shows "No data", not "Not yet".
-- `/api/snapshot` lists the missing inputs in `partial` and the reason for each FRED series in `fredErrors`. The function log has the same line.
+- `/api/snapshot` lists the missing inputs in `partial` and the reason for each FRED series in `fredErrors`. `fredSource` counts the series from the API and from the CSV: with a good key it is `{"api": 13, "csv": 0}`. The function log has the same line.
 
 Not investment advice.

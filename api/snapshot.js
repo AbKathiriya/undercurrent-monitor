@@ -67,7 +67,7 @@ export async function GET() {
     tookMs: Date.now() - started,
     marketOpen, liveSession, sessionDate: lastBar?.d,
     priceAsOf: meta.regularMarketTime ? new Date(meta.regularMarketTime * 1000).toISOString() : null,
-    partial, fredErrors: fred.errors, sources: srcCount, fredAsOf: out.fredAsOf,
+    partial, fredErrors: fred.errors, fredSource: fred.source, sources: srcCount, fredAsOf: out.fredAsOf,
     latest: out.latest, history: out.history,
     macroUpdated: manual._updated || null,
   };

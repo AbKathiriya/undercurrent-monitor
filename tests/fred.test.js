@@ -76,6 +76,27 @@ test("with a key, a failed API call falls back to the CSV, and the key is never 
   assert.ok(!(JSON.stringify(bad) + logged.join()).includes("kkkk"), "the key leaked");
 });
 
+test("a key that FRED refuses is reported, even when the CSV has the data", async () => {
+  quiet();
+  process.env.FRED_API_KEY = "k".repeat(32);
+  globalThis.fetch = async (u) => (u.includes("api_key") ? text('{"error_code":400}', 400) : text(CSV));
+  const r = await sources.fredAll(["DGS10", "ICSA"], "2026-01-01");
+  assert.deepEqual(r.source, { api: 0, csv: 2 });
+  assert.deepEqual(r.errors, {});
+  assert.match(logged.join("\n"), /FRED API failed, CSV used.*DGS10 \(api HTTP 400\)/);
+  assert.ok(!logged.join().includes("kkkk"), "the key leaked");
+});
+
+test("the source of the data is counted: API with a good key, CSV without a key", async () => {
+  quiet();
+  globalThis.fetch = async (u) => (u.includes("api_key") ? text('{"observations":[{"date":"2026-12-18","value":"4.2"}]}') : text(CSV));
+  assert.deepEqual((await sources.fredAll(["DGS10", "ICSA"], "2026-01-01")).source, { api: 0, csv: 2 });
+  assert.equal(logged.length, 0, "no key is not an error");
+  process.env.FRED_API_KEY = "k".repeat(32);
+  assert.deepEqual((await sources.fredAll(["DGS10", "ICSA"], "2026-01-01")).source, { api: 2, csv: 0 });
+  assert.equal(logged.length, 0);
+});
+
 test("an empty API answer counts as missing", async () => {
   quiet();
   process.env.FRED_API_KEY = "k".repeat(32);
@@ -159,5 +180,6 @@ test("API: a complete reading keeps the normal cache time", async () => {
   const r = await GET(), j = await r.json();
   assert.deepEqual(j.partial, []);
   assert.equal(j.latest.hy_oas, 3);
+  assert.deepEqual(j.fredSource, { api: 0, csv: Object.keys(FRED_SERIES).length });
   assert.match(r.headers.get("CDN-Cache-Control"), /stale-while-revalidate=21600$/);
 });

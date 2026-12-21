@@ -5,7 +5,7 @@
   "outputDirectory": "public",
   "git": {
     "deploymentEnabled": {
-      "fix/fred-missing-data": false
+      "fix/fred-key-check": false
     }
   },
   "functions": {
