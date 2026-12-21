@@ -75,8 +75,8 @@ function render() {
   $("asof").textContent = `${data.liveSession ? "Intraday reading" : "Close of"} ${s.date} · prices as of ${when.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`;
   $("comp").textContent = R.comp ?? "–";
   const reg = regimeOf(R.comp ?? 0);
-  $("regime").textContent = reg.label;
-  $("regime").className = "regime " + reg.cls;
+  $("regime").textContent = R.incomplete ? "Incomplete data" : reg.label;
+  $("regime").className = "regime " + (R.incomplete ? "cn" : reg.cls);
   $("marker").style.left = Math.min(99.5, R.comp || 0) + "%";
   $("note").textContent = makeNote(R, s, data.history);
 
@@ -90,10 +90,10 @@ function render() {
   }).join("");
   [10, 20, 30].forEach((k) => ($("l" + k).textContent = hi ? `SPY ${fmt(hi * (1 - k / 100), 0)}${ratio ? " · S&P ≈ " + fmt(hi * (1 - k / 100) * ratio, 0) : ""}` : ""));
 
-  $("gatecount").textContent = R.gatesOn + " of 4 triggered";
-  $("gates").innerHTML = R.gates.map((g) => `<div class="gate ${g.on ? "on" : ""}"><span class="st">${g.on ? "Triggered" : "Not yet"}</span><strong>${g.n}</strong><span class="small">${g.d}</span><span class="mono">Now: ${esc(g.v)}</span></div>`).join("");
+  $("gatecount").textContent = R.gatesOn + " of 4 triggered" + (R.gatesUnknown ? ` · ${R.gatesUnknown} without data` : "");
+  $("gates").innerHTML = R.gates.map((g) => `<div class="gate ${g.on ? "on" : g.on == null ? "unk" : ""}"><span class="st">${g.on ? "Triggered" : g.on == null ? "No data" : "Not yet"}</span><strong>${g.n}</strong><span class="small">${g.d}</span><span class="mono">Now: ${esc(g.v)}</span></div>`).join("");
 
-  $("pillars").innerHTML = R.P.map((p) => `<div class="pillar s${p.state ?? ""}"><div class="phead"><h3>${p.name}</h3><span class="chip c${p.state ?? "n"}">${p.pct ?? "–"}<span style="opacity:.7"> · w${p.w}</span></span></div><p class="pwhy">${p.why}</p>` +
+  $("pillars").innerHTML = R.P.map((p) => `<div class="pillar s${p.state ?? ""}"><div class="phead"><h3>${p.name}</h3><span class="chip c${p.state ?? "n"}">${p.pct ?? "–"}<span style="opacity:.7"> · w${p.w}</span></span></div><p class="pwhy">${p.why}</p>` + (p.pct == null ? `<p class="pwhy"><strong>Not scored:</strong> data for ${p.have} of ${p.sig.length} signals.</p>` : "") +
     p.sig.map((x) => `<div class="sig"><span class="dot d${x.s ?? ""}"></span><span><span>${esc(x.n)}</span><br><span class="rule">${esc(x.r)}</span>${x.sub ? `<br><span class="rule mono">${esc(x.sub)}</span>` : ""}</span><span class="val">${esc(x.v)}</span></div>`).join("") + `</div>`).join("");
 
   const L = s.leaders || {};
@@ -117,13 +117,15 @@ function makeNote(R, s, hist) {
   const green = R.P.filter((p) => p.state === 0).map((p) => p.name.toLowerCase());
   const ago = hist?.length > 6 ? hist[hist.length - 6].c : null;
   const parts = [];
+  if (R.incomplete) parts.push(`Incomplete: only ${R.cover}% of the score has data, so don't compare this number with other days.`);
   if (red.length) parts.push(`Under stress: ${red.join(", ")}.`);
   if (green.length) parts.push(`Still healthy: ${green.join(", ")}.`);
-  if (ago != null && R.comp != null) {
+  if (ago != null && R.comp != null && !R.incomplete) {
     const dlt = R.comp - ago;
     parts.push(Math.abs(dlt) < 3 ? "Little changed over the past week." : `${dlt > 0 ? "Up" : "Down"} ${Math.abs(dlt)} points over the past week.`);
   }
-  parts.push(R.gatesOn ? `${R.gatesOn} of 4 confirmation gates triggered: ${R.gates.filter((g) => g.on).map((g) => g.n.toLowerCase()).join("; ")}.` : "None of the four confirmation gates has fired.");
+  parts.push(R.gatesOn ? `${R.gatesOn} of 4 confirmation gates triggered: ${R.gates.filter((g) => g.on).map((g) => g.n.toLowerCase()).join("; ")}.` : R.gatesUnknown ? "No confirmation gate with data has fired." : "None of the four confirmation gates has fired.");
+  if (R.gatesUnknown) parts.push(`No data for: ${R.gates.filter((g) => g.on == null).map((g) => g.n.toLowerCase()).join("; ")}.`);
   if (R.spyD != null) parts.push(`SPY is ${fmt(Math.abs(R.spyD), 1)}% ${R.spyD < 0 ? "below" : "above"} its 52-week high.`);
   return parts.join(" ");
 }
