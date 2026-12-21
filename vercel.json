@@ -3,6 +3,11 @@
   "framework": null,
   "buildCommand": "",
   "outputDirectory": "public",
+  "git": {
+    "deploymentEnabled": {
+      "fix/fred-missing-data": false
+    }
+  },
   "functions": {
     "api/*.js": {
       "maxDuration": 60

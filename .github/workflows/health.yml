@@ -34,7 +34,7 @@ jobs:
             age=$(( ( $(date -d "$today" +%s) - $(date -d "$session" +%s) ) / 86400 ))
             if [ "$age" -gt 4 ]; then echo "::error::Prices are $age days old."; exit 1; fi
           fi
-          if [ -n "$partial" ]; then echo "::error::Missing inputs: $partial"; exit 1; fi
+          if [ -n "$partial" ]; then echo "::error::Missing inputs: $partial. Reasons: $(jq -c '.fredErrors // {}' snap.json)"; exit 1; fi
           echo "OK: session $session, generated $(jq -r .generatedAt snap.json)"
       - name: Check backtest endpoint
         run: |

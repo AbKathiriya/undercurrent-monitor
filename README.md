@@ -9,7 +9,7 @@ Data is pulled live when the page loads. Nothing is committed daily.
 ```
 browser ──▶ /api/snapshot  (Vercel function, cached at the edge 10 min while the market is open)
               ├─ Yahoo Finance chart API  (prices, 3 years daily; Stooq CSV as fallback)
-              ├─ FRED CSV                 (10-yr, HY/CCC/IG spreads, 2s10s, SOFR/IORB, claims, Sahm, payrolls)
+              ├─ FRED API or CSV          (10-yr, HY/CCC/IG spreads, 2s10s, SOFR/IORB, claims, Sahm, payrolls)
               ├─ FDIC failures API        (bank failures this year)
               └─ data/macro.json          (hand-maintained slow macro)
          ──▶ /api/backtest  (weekly history since 2007, cached 24 h)
@@ -36,6 +36,10 @@ npm test
 npx vercel dev   # serves public/ and api/ on localhost:3000
 ```
 
-Optional: set `FRED_API_KEY` (free from fred.stlouisfed.org) in Vercel to use the FRED JSON API instead of the CSV endpoint.
+## When data is missing
+
+- Set `FRED_API_KEY` (free: https://fred.stlouisfed.org/docs/api/api_key.html) in Vercel > Settings > Environment Variables. The app then uses the FRED API, with the public CSV endpoint only as a fallback. Without a key it depends on the CSV endpoint alone. That endpoint returned nothing for some readings on 2026-12-18 and 2026-12-21.
+- A pillar with data for less than half of its signals gets no score. If less than 85% of the weights have data, the page shows "Incomplete data" in place of the regime. A gate without data shows "No data", not "Not yet".
+- `/api/snapshot` lists the missing inputs in `partial` and the reason for each FRED series in `fredErrors`. The function log has the same line.
 
 Not investment advice.

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { prices, fred, fdicFailures, pool } from "../lib/sources.js";
+import { prices, fredAll, fdicFailures, pool } from "../lib/sources.js";
 import { PRICE_SYMBOLS, FRED_SERIES, buildReadings, buildMacro, bankMacro } from "../lib/compute.js";
 
 const daysAgo = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
@@ -20,9 +20,9 @@ export async function GET() {
   const today = todayNY();
   const partial = [];
 
-  const [pxList, fredList, fails] = await Promise.all([
+  const [pxList, fred, fails] = await Promise.all([
     pool(PRICE_SYMBOLS, 6, (s) => prices(s, { range: "3y", interval: "1d" })),
-    pool(Object.keys(FRED_SERIES), 4, (id) => fred(id, daysAgo(820))),
+    fredAll(Object.keys(FRED_SERIES), daysAgo(820)),
     fdicFailures(today.slice(0, 4) + "-01-01"),
   ]);
 
@@ -32,13 +32,9 @@ export async function GET() {
     if (pxList[k]) { px[s] = pxList[k]; srcCount[pxList[k].src]++; }
     else partial.push(s);
   });
-  const fredData = {};
   // VIXCLS and DEXJPUS only back up Yahoo's ^VIX and JPY=X, so they count as missing only if both fail.
   const covered = { VIXCLS: !!px["^VIX"], DEXJPUS: !!px["JPY=X"] };
-  Object.keys(FRED_SERIES).forEach((id, k) => {
-    if (fredList[k]) fredData[id] = fredList[k];
-    else if (!covered[id]) partial.push("FRED " + id);
-  });
+  for (const id of Object.keys(FRED_SERIES)) if (!fred.series[id] && !covered[id]) partial.push("FRED " + id);
   if (!fails) partial.push("FDIC bank failures");
 
   if (!px.SPY) {
@@ -59,7 +55,7 @@ export async function GET() {
 
   let out;
   try {
-    out = buildReadings({ px, fred: fredData, macro, liveSession });
+    out = buildReadings({ px, fred: fred.series, macro, liveSession });
   } catch (e) {
     console.error("snapshot failed", e);
     return json({ ok: false, error: "Couldn't compute the reading: " + e.message, partial }, 500, "public, s-maxage=60");
@@ -71,9 +67,11 @@ export async function GET() {
     tookMs: Date.now() - started,
     marketOpen, liveSession, sessionDate: lastBar?.d,
     priceAsOf: meta.regularMarketTime ? new Date(meta.regularMarketTime * 1000).toISOString() : null,
-    partial, sources: srcCount, fredAsOf: out.fredAsOf,
+    partial, fredErrors: fred.errors, sources: srcCount, fredAsOf: out.fredAsOf,
     latest: out.latest, history: out.history,
     macroUpdated: manual._updated || null,
   };
+  // Don't let the CDN hold on to a reading with missing inputs.
+  if (partial.length) return json(body, 200, "public, s-maxage=300, stale-while-revalidate=300");
   return json(body, 200, marketOpen ? "public, s-maxage=600, stale-while-revalidate=1800" : "public, s-maxage=1800, stale-while-revalidate=21600");
 }

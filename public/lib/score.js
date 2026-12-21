@@ -1,10 +1,14 @@
 // Scoring rules shared by the API (history, backtest) and the browser (live view).
 // Every signal scores 0 (green), 1 (amber) or 2 (red); null means "no data" and is skipped.
+// A pillar needs data for at least half of its signals, or it gets no score and leaves the total.
 
 export const WEIGHTS = {
   credit: 22, private: 13, banks: 13, breadth: 13, labor: 10,
   rates: 10, leaders: 10, macro: 5, vol: 4,
 };
+
+// Below this share of the weights the total isn't comparable with other days.
+export const MIN_COVER = 85;
 
 export const REGIMES = [
   { max: 25, label: "Calm", cls: "c0" },
@@ -139,20 +143,24 @@ export function score(s) {
     const ok = p.sig.filter((x) => x.s != null);
     p.max = ok.length * 2;
     p.pts = ok.reduce((a, b) => a + b.s, 0);
-    p.pct = p.max ? Math.round((p.pts / p.max) * 100) : null;
+    p.have = ok.length;
+    p.pct = ok.length && ok.length * 2 >= p.sig.length ? Math.round((p.pts / p.max) * 100) : null;
     p.state = p.pct == null ? null : p.pct < 34 ? 0 : p.pct < 67 ? 1 : 2;
     if (p.pct != null) { comp += p.pct * p.w; wsum += p.w; }
   }
   comp = wsum ? Math.round(comp / wsum) : null;
+  const cover = Math.round((wsum / P.reduce((a, p) => a + p.w, 0)) * 100);
 
   const vs200 = pct(s.spy, s.spy_sma200);
+  // on: true, false, or null when there is no data to decide.
+  const gate = (v, hit) => (num(v) == null ? null : hit);
   const gates = [
-    { n: "Credit spreads blow out", d: "HY OAS above 4.5%", on: num(s.hy_oas) != null && s.hy_oas >= 4.5, v: f(s.hy_oas) + "%" },
-    { n: "Leaders break on volume", d: "2 of NVDA/AAPL/MSFT under 50-day on 1.5× volume", on: b3vol.length >= 2, v: b3vol.length + " of 3" },
-    { n: "Index loses its trend", d: "SPY closes below its 200-day", on: vs200 != null && vs200 < 0, v: sgn(vs200) },
-    { n: "Fear shows up", d: "VIX above 25", on: num(s.vix) != null && s.vix > 25, v: f(s.vix) },
+    { n: "Credit spreads blow out", d: "HY OAS above 4.5%", on: gate(s.hy_oas, s.hy_oas >= 4.5), v: f(s.hy_oas) + "%" },
+    { n: "Leaders break on volume", d: "2 of NVDA/AAPL/MSFT under 50-day on 1.5× volume", on: big3.length >= 2 ? b3vol.length >= 2 : null, v: big3.length ? b3vol.length + " of " + big3.length : "–" },
+    { n: "Index loses its trend", d: "SPY closes below its 200-day", on: gate(vs200, vs200 < 0), v: sgn(vs200) },
+    { n: "Fear shows up", d: "VIX above 25", on: gate(s.vix, s.vix > 25), v: f(s.vix) },
   ];
   const pill = {};
   P.forEach((p) => (pill[p.key] = p));
-  return { P, pill, comp, gates, gatesOn: gates.filter((g) => g.on).length, spyD, vs200, below50, syms };
+  return { P, pill, comp, cover, incomplete: cover < MIN_COVER, gates, gatesOn: gates.filter((g) => g.on).length, gatesUnknown: gates.filter((g) => g.on == null).length, spyD, vs200, below50, syms };
 }
